@@ -1,12 +1,13 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowUpRight, ChevronDown, CodeXml, Copy, Mail, MessageSquare, UserRound, X } from 'lucide-react'
-import { contactPurposes, prepareContactDraft } from '@/lib/contact-draft'
+import { ContactEmailOptions } from '@/components/contact-email-options'
+import { contactPurposes, createEmailDestinations, prepareContactDraft } from '@/lib/contact-draft'
 import { owner } from '@/lib/workspace-data'
 
 const defaultPurpose = contactPurposes[0]
-const emailHref = `mailto:${owner.contact}`
+const directEmailDestinations = createEmailDestinations()
 
 export function ContactDrawer({ open, onDismiss }: { open: boolean; onDismiss: () => void }) {
   const dialogRef = useRef<HTMLDialogElement>(null)
@@ -14,12 +15,19 @@ export function ContactDrawer({ open, onDismiss }: { open: boolean; onDismiss: (
   const backdropPress = useRef(false)
   const copyAttempt = useRef(0)
   const [expanded, setExpanded] = useState(false)
+  const [emailOptions, setEmailOptions] = useState<'direct' | 'draft' | null>(null)
   const [purpose, setPurpose] = useState<typeof contactPurposes[number]>(defaultPurpose)
   const [name, setName] = useState('')
   const [message, setMessage] = useState('')
   const [emailFeedback, setEmailFeedback] = useState('')
   const [draftFeedback, setDraftFeedback] = useState('')
   const draft = prepareContactDraft(purpose, name, message)
+  const toggleDirectOptions = useCallback((open: boolean) => {
+    setEmailOptions((active) => open ? 'direct' : active === 'direct' ? null : active)
+  }, [])
+  const toggleDraftOptions = useCallback((open: boolean) => {
+    setEmailOptions((active) => open ? 'draft' : active === 'draft' ? null : active)
+  }, [])
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -61,6 +69,9 @@ export function ContactDrawer({ open, onDismiss }: { open: boolean; onDismiss: (
     }
     if (attempt === copyAttempt.current) announce(feedback)
   }
+  const copyDraft = () => {
+    if (draft) void copy(draft.plainText, setDraftFeedback, 'Email draft copied.', 'Could not copy the draft. Your message is still available above.')
+  }
 
   return <dialog
     id="workspace-contact"
@@ -75,6 +86,7 @@ export function ContactDrawer({ open, onDismiss }: { open: boolean; onDismiss: (
       copyAttempt.current++
       setEmailFeedback('')
       setDraftFeedback('')
+      setEmailOptions(null)
       onDismiss()
     }}
     onPointerDown={(event) => { backdropPress.current = event.target === event.currentTarget }}
@@ -104,7 +116,8 @@ export function ContactDrawer({ open, onDismiss }: { open: boolean; onDismiss: (
             owner.contact, setEmailFeedback, 'Email address copied.', 'Could not copy the email address. You can select and copy it above.',
           )}><Copy size={15} aria-hidden="true" /> Copy</button>
         </div>
-        <a className="contact-control contact-primary" href={emailHref}><Mail size={16} aria-hidden="true" /> Send an email</a>
+        <ContactEmailOptions label="Send an email" icon={<Mail size={16} aria-hidden="true" />}
+          destinations={directEmailDestinations} open={emailOptions === 'direct'} onOpenChange={toggleDirectOptions} />
         <p className="contact-feedback" role="status">{emailFeedback}</p>
       </section>
 
@@ -122,7 +135,10 @@ export function ContactDrawer({ open, onDismiss }: { open: boolean; onDismiss: (
       </div>
 
       <div className="contact-compose">
-        <button className="contact-disclosure" type="button" aria-expanded={expanded} aria-controls="contact-composer" onClick={() => setExpanded(!expanded)}>
+        <button className="contact-disclosure" type="button" aria-expanded={expanded} aria-controls="contact-composer" onClick={() => {
+          setEmailOptions(null)
+          setExpanded(!expanded)
+        }}>
           <MessageSquare size={16} aria-hidden="true" /> Start a conversation <ChevronDown size={16} aria-hidden="true" />
         </button>
         <div id="contact-composer" className="contact-composer" hidden={!expanded}>
@@ -137,16 +153,12 @@ export function ContactDrawer({ open, onDismiss }: { open: boolean; onDismiss: (
           <label>Message
             <textarea required rows={4} maxLength={2000} aria-describedby="contact-draft-help" placeholder="Tell me a little about what you have in mind..." value={message} onChange={(event) => setMessage(event.target.value)} />
           </label>
-          <p id="contact-draft-help">Opens a draft in your email application. Nothing is automatically sent or stored.</p>
+          <p id="contact-draft-help">Choose where to continue with this draft. Nothing is sent automatically.</p>
           {!draft && <p>Enter a message to prepare a draft.</p>}
-          {draft && !draft.href && <p>This draft is too long for an email link. Copy it and paste it into your email application.</p>}
           <div className="contact-draft-actions">
-            {draft?.href
-              ? <a href={draft.href} className="contact-control contact-primary">Open email draft</a>
-              : <button className="contact-control contact-primary" type="button" disabled>Open email draft</button>}
-            <button className="contact-control" type="button" disabled={!draft} onClick={() => {
-              if (draft) void copy(draft.plainText, setDraftFeedback, 'Email draft copied.', 'Could not copy the draft. Your message is still available above.')
-            }}>Copy draft</button>
+            <ContactEmailOptions label="Continue to email" destinations={draft?.destinations}
+              open={emailOptions === 'draft'} onOpenChange={toggleDraftOptions} onCopyDraft={copyDraft} />
+            <button className="contact-control" type="button" disabled={!draft} onClick={copyDraft}>Copy draft</button>
             {(name || message || purpose !== defaultPurpose) && <button className="contact-clear" type="button" onClick={(event) => {
               event.currentTarget.closest('.contact-composer')?.querySelector('select')?.focus()
               setName('')

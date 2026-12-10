@@ -105,7 +105,11 @@ test('keeps canonical destinations, clipboard fallback and temporary composer da
   const disclosure = dialog.getByRole('button', { name: 'Start a conversation' })
   const message = dialog.getByRole('textbox', { name: 'Message', exact: true })
   await expect(dialog.getByText(owner.contact, { exact: true })).toBeVisible()
-  await expect(dialog.getByRole('link', { name: 'Send an email' })).toHaveAttribute('href', `mailto:${owner.contact}`)
+  const sendEmail = dialog.getByRole('button', { name: 'Send an email' })
+  await sendEmail.click()
+  await expect(dialog.getByRole('link', { name: 'Default email application' })).toHaveAttribute('href', `mailto:${owner.contact}`)
+  await page.keyboard.press('Escape')
+  await expect(sendEmail).toBeFocused()
   for (const [label, href] of [['LinkedIn', owner.linkedin], ['GitHub', owner.github]]) {
     const link = dialog.getByRole('link', { name: new RegExp(label) })
     await expect(link).toHaveAttribute('href', href)
@@ -117,7 +121,8 @@ test('keeps canonical destinations, clipboard fallback and temporary composer da
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(owner.contact)
   await expect(disclosure).toHaveAttribute('aria-expanded', 'false')
   await disclosure.click()
-  await expect(dialog.getByRole('button', { name: 'Open email draft' })).toBeDisabled()
+  const continueEmail = dialog.getByRole('button', { name: 'Continue to email' })
+  await expect(continueEmail).toBeDisabled()
   await message.fill('   ')
   await expect(dialog.getByRole('button', { name: 'Copy draft' })).toBeDisabled()
   await dialog.getByLabel("What's on your mind?").selectOption('Collaboration')
@@ -126,12 +131,14 @@ test('keeps canonical destinations, clipboard fallback and temporary composer da
   await message.fill(privateText)
   await message.press('Control+k')
   await expect(message).toBeFocused()
-  const mailto = await dialog.getByRole('link', { name: 'Open email draft' }).getAttribute('href')
+  await continueEmail.click()
+  const mailto = await dialog.getByRole('link', { name: 'Default email application' }).getAttribute('href')
   const url = new URL(mailto!)
   expect(url.pathname).toBe(owner.contact)
   expect(url.searchParams.get('subject')).toBe('Collaboration')
   expect(url.searchParams.get('body')).toBe('Hi Akshat,\r\n\r\nContactPrivacySample + é\r\nHello & goodbye?\r\n\r\nBest,\r\nJo')
   await dialog.getByRole('button', { name: 'Copy draft' }).click()
+  await expect(dialog.getByRole('group', { name: 'Email options' })).toBeHidden()
   await expect(draftStatus).toHaveText('Email draft copied.')
   const copiedDraft = await page.evaluate(() => navigator.clipboard.readText())
   expect(copiedDraft.replaceAll('\r\n', '\n')).toBe(`Subject: Collaboration\n\nHi Akshat,\n\n${privateText}\n\nBest,\nJo`)
@@ -142,9 +149,16 @@ test('keeps canonical destinations, clipboard fallback and temporary composer da
   await dialog.getByRole('button', { name: 'Close contact' }).click()
   await sidebarContact(page).click()
   await expect(message).toHaveValue(privateText)
-  await message.fill('é & '.repeat(480) + 'End')
-  await expect(dialog.getByRole('button', { name: 'Open email draft' })).toBeDisabled()
-  await expect(dialog.getByText(/too long for an email link/)).toBeVisible()
+  const longDraft = 'é & '.repeat(480) + 'End'
+  await message.fill(longDraft)
+  await continueEmail.click()
+  await expect(dialog.getByRole('button', { name: 'Default email application' })).toBeDisabled()
+  await expect(dialog.getByRole('button', { name: 'Open in Gmail' })).toBeDisabled()
+  await expect(dialog.getByRole('button', { name: 'Open in Outlook' })).toBeDisabled()
+  await expect(dialog.getByText(/too long for some email links/)).toBeVisible()
+  await dialog.getByRole('button', { name: 'Copy email draft' }).click()
+  await expect(draftStatus).toHaveText('Email draft copied.')
+  expect((await page.evaluate(() => navigator.clipboard.readText())).replaceAll('\r\n', '\n')).toBe(`Subject: Collaboration\n\nHi Akshat,\n\n${longDraft}\n\nBest,\nJo`)
   await expect(dialog.getByRole('button', { name: 'Copy draft' })).toBeEnabled()
   await dialog.getByRole('button', { name: 'Clear draft' }).click()
   await expect(message).toHaveValue('')
@@ -161,6 +175,93 @@ test('keeps canonical destinations, clipboard fallback and temporary composer da
   await disclosure.click()
   await expect(message).toHaveValue('')
   expect(outbound.every((request) => !request.includes('ContactPrivacySample'))).toBe(true)
+})
+
+test('opens each web provider from both actions with isolated new tabs', async ({ page, context }) => {
+  // Keep automated fixtures at the provider boundary without starting a signed-in compose session.
+  await context.route(/https:\/\/(mail\.google\.com|outlook\.live\.com)\//, (route) => route.fulfill({ body: 'Compose destination intercepted for verification' }))
+  await page.goto('/experience')
+  await sidebarContact(page).click()
+  const dialog = contactDialog(page)
+  const mailOptions = dialog.getByRole('group', { name: 'Email options' })
+  const openWebProviders = async (triggerName: string, draft?: { subject: string; body: string }) => {
+    for (const [label, origin, path] of [
+      ['Open in Gmail', 'https://mail.google.com', '/mail/'],
+      ['Open in Outlook', 'https://outlook.live.com', '/mail/0/deeplink/compose'],
+    ]) {
+      if (!await mailOptions.isVisible()) await dialog.getByRole('button', { name: triggerName }).click()
+      const [popup] = await Promise.all([page.waitForEvent('popup'), mailOptions.getByRole('link', { name: new RegExp(label) }).click()])
+      try {
+        await expect(popup).toHaveURL(new RegExp(origin))
+        const location = new URL(popup.url())
+        expect([location.origin, location.pathname]).toEqual([origin, path])
+        const gmail = label === 'Open in Gmail'
+        expect(Object.fromEntries(location.searchParams)).toEqual({
+          ...(gmail && { view: 'cm', fs: '1' }), to: owner.contact,
+          ...(draft && { [gmail ? 'su' : 'subject']: draft.subject, body: draft.body }),
+        })
+        expect(await popup.evaluate(() => window.opener === null)).toBe(true)
+      } finally {
+        await popup.close()
+      }
+      await expect(page).toHaveURL(/\/experience$/)
+    }
+  }
+  await openWebProviders('Send an email')
+  await dialog.getByRole('button', { name: 'Start a conversation' }).click()
+  await dialog.getByRole('textbox', { name: 'Message', exact: true }).fill('A + B & é?\nSecond line #2.')
+  await openWebProviders('Continue to email', {
+    subject: 'Job opportunity',
+    body: 'Hi Akshat,\r\n\r\nA + B & é?\r\nSecond line #2.',
+  })
+  await dialog.getByRole('button', { name: 'Close contact' }).click()
+  await expect(sidebarContact(page)).toBeFocused()
+})
+
+test('requests the default email protocol from a visible draft option', async ({ page, context, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Uses Chromium navigation instrumentation')
+  const session = await context.newCDPSession(page)
+  await session.send('Page.enable')
+  await page.goto('/experience')
+  await sidebarContact(page).click()
+  const dialog = contactDialog(page)
+  await dialog.getByRole('button', { name: 'Start a conversation' }).click()
+  await dialog.getByRole('textbox', { name: 'Message', exact: true }).fill('One + two\nThird & fourth.')
+  await dialog.getByRole('button', { name: 'Continue to email' }).click()
+  const navigation = new Promise<string>((resolve) => {
+    session.on('Page.frameRequestedNavigation', ({ url, reason }) => {
+      if (reason === 'anchorClick' && url.startsWith('mailto:')) resolve(url)
+    })
+  })
+  await dialog.getByRole('link', { name: 'Default email application' }).click()
+  const location = new URL(await navigation)
+  expect(location.pathname).toBe(owner.contact)
+  expect(location.searchParams.get('subject')).toBe('Job opportunity')
+  expect(location.searchParams.get('body')).toBe('Hi Akshat,\r\n\r\nOne + two\r\nThird & fourth.')
+  await expect(page).toHaveURL(/\/experience$/)
+})
+
+test('supports keyboard focus and dismisses the chooser before the drawer', async ({ page, browserName }) => {
+  await page.goto('/')
+  await sidebarContact(page).click()
+  const dialog = contactDialog(page)
+  const send = dialog.getByRole('button', { name: 'Send an email' })
+  await send.press('Enter')
+  const options = dialog.getByRole('group', { name: 'Email options' })
+  await expect(options).toBeVisible()
+  if (browserName === 'chromium') {
+    await page.keyboard.press('Tab')
+    await expect(options.getByRole('link', { name: /Open in Gmail/ })).toBeFocused()
+  }
+  await page.keyboard.press('Escape')
+  await expect(options).toBeHidden()
+  await expect(send).toBeFocused()
+  await send.click()
+  await dialog.getByRole('heading', { name: "Let's connect." }).click()
+  await expect(options).toBeHidden()
+  await expect(dialog).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(sidebarContact(page)).toBeFocused()
 })
 
 test('keeps the About contact fallback usable with JavaScript disabled', async ({ browser, baseURL }) => {
@@ -185,6 +286,11 @@ for (const width of [320, 375, 390, 430, 768, 690]) {
     const dialog = contactDialog(page)
     await dialog.getByRole('button', { name: 'Start a conversation' }).click()
     await dialog.getByRole('textbox', { name: 'Message', exact: true }).fill('Test draft')
+    await dialog.getByRole('button', { name: 'Continue to email' }).click()
+    const option = dialog.getByRole('button', { name: 'Copy email draft' })
+    await option.scrollIntoViewIfNeeded()
+    await expect(option).toBeInViewport({ ratio: 1 })
+    await option.press('Escape')
     const copy = dialog.getByRole('button', { name: 'Copy draft' })
     await copy.scrollIntoViewIfNeeded()
     await expect(copy).toBeInViewport()
@@ -202,7 +308,11 @@ for (const theme of ['light', 'dark', 'system'] as const) {
     await page.reload()
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
     await sidebarContact(page).click()
-    await contactDialog(page).getByRole('button', { name: 'Start a conversation' }).click()
+    const dialog = contactDialog(page)
+    await dialog.getByRole('button', { name: 'Start a conversation' }).click()
+    await dialog.getByRole('textbox', { name: 'Message', exact: true }).fill('Theme check')
+    await dialog.getByRole('button', { name: 'Continue to email' }).click()
+    await expect(dialog.getByRole('group', { name: 'Email options' })).toBeVisible()
     const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
     expect(violations.map(({ id, nodes }) => [id, ...nodes.map(({ target }) => target)])).toEqual([])
   })

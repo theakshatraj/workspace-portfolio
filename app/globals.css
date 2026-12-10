@@ -372,6 +372,23 @@ h1, h2, h3, p { overflow-wrap: break-word; }
 .contact-composer p, .contact-feedback, .contact-keyboard { font-size: 12px; color: var(--muted-foreground); }
 .contact-composer p { margin: 7px 0; }
 .contact-draft-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.contact-email-options { max-width: 100%; }
+.contact-email-options[data-open] .contact-primary > svg:last-child { transform: rotate(180deg); }
+.contact-draft-actions > .contact-email-options[data-open] { flex: 0 0 100%; }
+.contact-email-options-panel {
+  margin-top: 7px; padding: 8px;
+  border: 1px solid var(--border); border-radius: 6px; background: var(--background);
+}
+.contact-email-options-panel ul { margin: 4px 0; padding: 0; list-style: none; }
+.contact-email-options-panel li + li { border-top: 1px solid var(--border); }
+.contact-email-options-panel :is(a, button) {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  min-height: 44px; width: 100%; padding: 6px; border-radius: 4px;
+  font-size: 13px; text-align: start;
+}
+.contact-email-options-panel :is(a, button:not(:disabled)):hover { background: var(--sidebar-hover); }
+.contact-email-options-panel button:disabled { color: var(--muted-foreground); opacity: .7; }
+.contact-email-options-panel p { margin: 4px 6px; font-size: 12px; color: var(--muted-foreground); }
 .contact-clear { padding: 0 5px; text-decoration: underline; font-size: 12px; }
 .contact-feedback { margin: 4px 0; }
 .contact-feedback:empty { margin: 0; }
