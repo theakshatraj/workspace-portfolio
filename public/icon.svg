@@ -1,0 +1,16 @@
+<svg width="180" height="180" viewBox="0 0 180 180" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <title>Akshat Raj — Personal Workspace</title>
+  <style>
+    .background { fill: #FCFCFA; }
+    .foreground { fill: #1A1A18; }
+    .border { stroke: #A8430F; }
+    @media (prefers-color-scheme: dark) {
+      .background { fill: #121211; }
+      .foreground { fill: #EDEDE8; }
+      .border { stroke: #F08A55; }
+    }
+  </style>
+  <rect class="background" width="180" height="180" rx="38" />
+  <rect class="border" x="4" y="4" width="172" height="172" rx="34" stroke-width="4" />
+  <text class="foreground" x="90" y="119" text-anchor="middle" font-family="Geist, Arial, sans-serif" font-size="88" font-weight="700" letter-spacing="-7">AR</text>
+</svg>
