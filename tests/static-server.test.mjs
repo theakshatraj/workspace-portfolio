@@ -32,9 +32,9 @@ function getFreePort() {
   })
 }
 
-function request(method, requestPath) {
+function request(method, requestPath, headers) {
   return new Promise((resolve, reject) => {
-    const outgoing = httpRequest({ host: '127.0.0.1', port, method, path: requestPath }, (response) => {
+    const outgoing = httpRequest({ host: '127.0.0.1', port, method, path: requestPath, headers }, (response) => {
       const chunks = []
       response.on('data', (chunk) => chunks.push(chunk))
       response.on('end', () => resolve({
@@ -101,10 +101,19 @@ test('supports HEAD without returning a body', async () => {
 })
 
 test('serves App Router flight payloads for static navigation requests', async () => {
-  const response = await request('GET', '/about?_rsc=browser-test')
-  assert.equal(response.status, 200)
-  assert.match(response.headers['content-type'], /^text\/plain; charset=utf-8$/)
-  assert.match(response.body.toString(), /A little about me\./)
+  for (const route of ['/', '/about', '/experience', '/projects', '/projects/thinkbox']) {
+    const url = `${route}?_rsc=browser-test`
+    const flight = await request('GET', url, { rsc: '1' })
+    const payload = await request('GET', route === '/' ? '/index.txt' : `${route}.txt`)
+    assert.equal(flight.status, 200, route)
+    assert.match(flight.headers['content-type'], /^text\/plain; charset=utf-8$/)
+    assert.deepEqual(flight.body, payload.body)
+
+    const document = await request('GET', url)
+    assert.equal(document.status, 200, route)
+    assert.match(document.headers['content-type'], /^text\/html; charset=utf-8$/)
+    assert.match(document.body.toString(), /<!DOCTYPE html>/i)
+  }
 })
 
 test('rejects unsupported HTTP methods', async () => {

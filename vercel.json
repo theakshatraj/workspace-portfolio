@@ -1,0 +1,23 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "routes": [
+    {
+      "src": "^/$",
+      "methods": ["GET", "HEAD"],
+      "has": [
+        { "type": "query", "key": "_rsc" },
+        { "type": "header", "key": "rsc", "value": "1" }
+      ],
+      "dest": "/index.txt"
+    },
+    {
+      "src": "^/(about|experience|projects(?:/[a-z0-9-]+)?)$",
+      "methods": ["GET", "HEAD"],
+      "has": [
+        { "type": "query", "key": "_rsc" },
+        { "type": "header", "key": "rsc", "value": "1" }
+      ],
+      "dest": "/$1.txt"
+    }
+  ]
+}

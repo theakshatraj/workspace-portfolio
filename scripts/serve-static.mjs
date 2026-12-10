@@ -1,5 +1,5 @@
 import { createServer } from 'node:http'
-import { access, realpath, stat } from 'node:fs/promises'
+import { access, readFile, realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -28,6 +28,19 @@ if (!Number.isInteger(port) || port < 1 || port > 65_535) {
 
 await access(root)
 const canonicalRoot = await realpath(root)
+// Apply the same pre-filesystem Flight rewrites as the Vercel deployment.
+const { routes } = JSON.parse(await readFile(new URL('../vercel.json', import.meta.url), 'utf8'))
+const flightRoutes = routes.map((route) => ({ ...route, pattern: new RegExp(route.src) }))
+
+function getExportedPath(url, request) {
+  const route = flightRoutes.find(({ pattern, methods, has }) =>
+    pattern.test(url.pathname) && methods.includes(request.method) &&
+    has.every(({ type, key, value }) => type === 'query'
+      ? url.searchParams.has(key)
+      : request.headers[key] === value))
+
+  return route ? url.pathname.replace(route.pattern, route.dest) : url.pathname
+}
 
 async function findExportedFile(requestPath) {
   let decodedPath
@@ -73,11 +86,7 @@ const server = createServer(async (request, response) => {
   }
 
   const requestUrl = new URL(request.url ?? '/', `http://${host}:${port}`)
-  const routePath = requestUrl.pathname === '/' ? '/index' : requestUrl.pathname
-  const exportedPath = requestUrl.searchParams.has('_rsc') && !requestUrl.pathname.endsWith('.txt')
-    ? `${routePath}.txt`
-    : requestUrl.pathname
-  const filePath = await findExportedFile(exportedPath)
+  const filePath = await findExportedFile(getExportedPath(requestUrl, request))
   if (!filePath) {
     response.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('Not found')
     return
