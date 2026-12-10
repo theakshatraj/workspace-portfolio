@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { ArrowDownRight, ArrowRight, ArrowUpRight, MoveUpRight, Code2, Database, Gauge, Layers3, SearchCode, Sparkles } from 'lucide-react'
 import { projects } from '@/lib/portfolio-data'
+import { ContactLink } from '@/components/contact-link'
 import { owner } from '@/lib/workspace-data'
 
 const overviewGroups = [
@@ -28,7 +29,7 @@ export function OverviewPage() {
       <p className="intro-lede">{owner.positioning}</p>
       <p className="intro-detail">{owner.introduction}</p>
       <p className="intro-proof">My work includes building access controls and payment flows for HowITrain, a fitness commerce platform.</p>
-      <div className="intro-actions"><a className="primary-link" href="#projects">Explore projects <ArrowDownRight size={16} aria-hidden="true" /></a><Link className="text-link" href="/experience">View experience <ArrowRight size={15} aria-hidden="true" /></Link><Link className="text-link intro-contact" href="/about#contact">Contact</Link><a className="text-link" href={owner.github} target="_blank" rel="noreferrer">GitHub <ArrowUpRight size={14} aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span></a></div>
+      <div className="intro-actions"><a className="primary-link" href="#projects">Explore projects <ArrowDownRight size={16} aria-hidden="true" /></a><Link className="text-link" href="/experience">View experience <ArrowRight size={15} aria-hidden="true" /></Link><ContactLink className="text-link intro-contact" aria-haspopup="dialog">Contact</ContactLink><a className="text-link" href={owner.github} target="_blank" rel="noreferrer">GitHub <ArrowUpRight size={14} aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span></a></div>
     </section>
 
     <section id="projects" className="work-section overview-projects" aria-labelledby="work-title">

@@ -14,16 +14,17 @@ type Props = {
   theme: Theme
   onThemeChange: (theme: Theme) => void
   onDismiss: () => void
+  onContact: () => void
 }
 
 const groupOrder = ['Navigation', 'Projects', 'Experience', 'Quick actions', 'Appearance'] as const
 
-export function CommandPalette({ open, onOpenChange, theme, onThemeChange, onDismiss }: Props) {
+export function CommandPalette({ open, onOpenChange, theme, onThemeChange, onDismiss, onContact }: Props) {
   const router = useRouter()
   const dialogRef = useRef<HTMLDialogElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const optionRefs = useRef<Array<HTMLDivElement | null>>([])
-  const closeReasonRef = useRef<'dismiss' | 'navigation' | 'action'>('dismiss')
+  const closeReasonRef = useRef<'dismiss' | 'navigation' | 'action' | 'contact'>('dismiss')
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
   const [announcement, setAnnouncement] = useState('')
@@ -60,6 +61,13 @@ export function CommandPalette({ open, onOpenChange, theme, onThemeChange, onDis
   }, [announcement])
 
   const execute = async (command: PortfolioCommand) => {
+    if (command.kind === 'contact') {
+      closeReasonRef.current = 'contact'
+      dialogRef.current?.close()
+      onOpenChange(false)
+      onContact()
+      return
+    }
     if (command.kind === 'internal' && command.destination) {
       closeReasonRef.current = 'navigation'
       onOpenChange(false)
@@ -116,7 +124,7 @@ export function CommandPalette({ open, onOpenChange, theme, onThemeChange, onDis
     aria-label="Search the workspace"
     onClose={() => {
       if (dialogRef.current?.open) return
-      if (closeReasonRef.current !== 'navigation') onDismiss()
+      if (closeReasonRef.current !== 'navigation' && closeReasonRef.current !== 'contact') onDismiss()
       closeReasonRef.current = 'dismiss'
       onOpenChange(false)
     }}

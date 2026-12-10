@@ -13,7 +13,7 @@ export type PortfolioCommand = {
   description: string
   keywords: string[]
   icon: CommandIcon
-  kind: 'internal' | 'external' | 'copy-email' | 'theme'
+  kind: 'internal' | 'external' | 'contact' | 'copy-email' | 'theme'
   destination?: string
   theme?: 'light' | 'dark' | 'system'
 }
@@ -72,7 +72,7 @@ const quickActionCommands: PortfolioCommand[] = [
   ...(owner.github ? [{ id: 'action-github', label: 'Open GitHub profile', group: 'Quick actions' as const, description: owner.github, keywords: ['github', 'source code', 'profile'], icon: ArrowUpRight, kind: 'external' as const, destination: owner.github }] : []),
   ...(owner.linkedin ? [{ id: 'action-linkedin', label: 'Open LinkedIn profile', group: 'Quick actions' as const, description: owner.linkedin, keywords: ['linkedin', 'professional network', 'profile'], icon: UserRound, kind: 'external' as const, destination: owner.linkedin }] : []),
   ...(owner.contact ? [
-    { id: 'action-contact', label: 'Contact', group: 'Quick actions' as const, description: 'Go to contact details', keywords: ['contact', 'email', 'get in touch'], icon: Mail, kind: 'internal' as const, destination: '/about#contact' },
+    { id: 'action-contact', label: 'Contact', group: 'Quick actions' as const, description: 'Open contact options', keywords: ['contact', 'email', 'get in touch'], icon: Mail, kind: 'contact' as const },
     { id: 'action-copy-email', label: 'Copy email address', group: 'Quick actions' as const, description: owner.contact, keywords: ['copy', 'email', owner.contact], icon: Mail, kind: 'copy-email' as const },
   ] : []),
 ]

@@ -5,7 +5,9 @@ import { usePathname } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUpRight, BriefcaseBusiness, FolderKanban, Home, Mail, Menu, Moon, Search, Sun, UserRound, X } from 'lucide-react'
 import { CommandPalette } from '@/components/command-palette'
-import { focusCurrentAnchor, handleAnchorNavigation } from '@/lib/anchor-navigation'
+import { focusCurrentAnchor } from '@/lib/anchor-navigation'
+import { ContactDrawer } from '@/components/contact-drawer'
+import { ContactLink, OpenContactContext } from '@/components/contact-link'
 import { navigation, owner } from '@/lib/workspace-data'
 
 type IconName = (typeof navigation)[number]['icon']
@@ -23,11 +25,14 @@ export function WorkspaceShell({ children, projectTitle }: { children: React.Rea
   const [isMac, setIsMac] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [contactOpen, setContactOpen] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
+  const sidebarSearchRef = useRef<HTMLButtonElement>(null)
   const topbarSearchRef = useRef<HTMLButtonElement>(null)
   const drawerRef = useRef<HTMLElement>(null)
   const restoreDrawerFocus = useRef(false)
-  const paletteFromDrawerRef = useRef(false)
+  const paletteOpener = useRef<HTMLElement | null>(null)
+  const contactOpener = useRef<HTMLElement | null>(null)
 
   useEffect(() => {
     try {
@@ -63,6 +68,7 @@ export function WorkspaceShell({ children, projectTitle }: { children: React.Rea
       if (event.defaultPrevented || event.isComposing || isEditable || anotherDialogIsOpen) return
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault()
+        if (document.activeElement instanceof HTMLElement) paletteOpener.current = document.activeElement
         setPaletteOpen(true)
       }
     }
@@ -88,16 +94,31 @@ export function WorkspaceShell({ children, projectTitle }: { children: React.Rea
     restoreDrawerFocus.current = true
     setMobileOpen(true)
   }
-  const openPalette = () => {
-    paletteFromDrawerRef.current = mobileOpen
+  const openPalette = (event: React.MouseEvent<HTMLButtonElement>) => {
+    paletteOpener.current = mobileOpen ? topbarSearchRef.current : event.currentTarget
     if (mobileOpen) restoreDrawerFocus.current = false
     setMobileOpen(false)
     setPaletteOpen(true)
   }
   const restorePaletteFocus = () => {
-    if (!paletteFromDrawerRef.current) return
-    paletteFromDrawerRef.current = false
-    requestAnimationFrame(() => topbarSearchRef.current?.focus())
+    const opener = paletteOpener.current
+    if (opener?.isConnected && opener !== document.body && opener.getClientRects().length) {
+      opener.focus({ preventScroll: true })
+    }
+  }
+  const openContact = (opener: HTMLElement | null) => {
+    contactOpener.current = mobileOpen ? triggerRef.current : opener
+    restoreDrawerFocus.current = false
+    setMobileOpen(false)
+    setContactOpen(true)
+  }
+  const dismissContact = () => {
+    setContactOpen(false)
+    const opener = contactOpener.current
+    const focusTarget = opener?.isConnected && opener !== document.body && opener.getClientRects().length
+      ? opener
+      : [sidebarSearchRef.current, topbarSearchRef.current].find((trigger) => trigger?.getClientRects().length)
+    focusTarget?.focus({ preventScroll: true })
   }
   const handleDrawerKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
     if (event.key !== 'Tab' || !drawerRef.current) return
@@ -118,7 +139,7 @@ export function WorkspaceShell({ children, projectTitle }: { children: React.Rea
         <span className="identity-mark">AR</span>
         <span className="identity-copy"><strong>Akshat Raj</strong><small>Personal workspace</small></span>
       </Link>
-      <button className="search-trigger" onClick={openPalette} aria-label={`Search anything... ${shortcutLabel}`}>
+      <button ref={mobile ? undefined : sidebarSearchRef} className="search-trigger" onClick={openPalette} aria-label={`Search anything... ${shortcutLabel}`}>
         <Search size={15} aria-hidden="true" /><span>Search anything...</span><kbd>{shortcutLabel}</kbd>
       </button>
       <nav aria-label="Workspace navigation" className="nav-group">
@@ -133,11 +154,7 @@ export function WorkspaceShell({ children, projectTitle }: { children: React.Rea
         <p className="nav-label">Elsewhere</p>
         {owner.github && <a className="nav-link" href={owner.github} target="_blank" rel="noopener noreferrer"><GitHubMark />GitHub<ArrowUpRight className="external-icon" size={13} aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span></a>}
         {owner.linkedin && <a className="nav-link" href={owner.linkedin} target="_blank" rel="noopener noreferrer"><UserRound size={16} aria-hidden="true" />LinkedIn<ArrowUpRight className="external-icon" size={13} aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span></a>}
-        {owner.contact && <Link className="nav-link" href="/about#contact" onNavigate={(event) => {
-          restoreDrawerFocus.current = false
-          setMobileOpen(false)
-          if (handleAnchorNavigation('/about#contact')) event.preventDefault()
-        }}><Mail size={16} aria-hidden="true" />Contact</Link>}
+        {owner.contact && <ContactLink className="nav-link" aria-haspopup="dialog"><Mail size={16} aria-hidden="true" />Contact</ContactLink>}
       </div>}
       <div className="sidebar-bottom">
         <div className="appearance-row"><span>Appearance</span><div className="theme-switch" role="group" aria-label="Appearance preference">
@@ -151,7 +168,7 @@ export function WorkspaceShell({ children, projectTitle }: { children: React.Rea
     </>
   )
 
-  return <div className="workspace">
+  return <OpenContactContext.Provider value={openContact}><div className="workspace">
     <aside className="sidebar">{renderSidebarContent()}</aside>
     {mobileOpen && <><button className="drawer-scrim" aria-label="Close navigation" onClick={() => setMobileOpen(false)} /><aside id="mobile-navigation" ref={drawerRef} className="mobile-drawer" role="dialog" aria-modal="true" aria-label="Workspace navigation" onKeyDown={handleDrawerKeyDown}>{renderSidebarContent(true)}</aside></>}
     <div className="workspace-main">
@@ -162,6 +179,7 @@ export function WorkspaceShell({ children, projectTitle }: { children: React.Rea
       </header>
       {children}
     </div>
-    <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} theme={theme} onThemeChange={setTheme} onDismiss={restorePaletteFocus} />
-  </div>
+    <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} theme={theme} onThemeChange={setTheme} onDismiss={restorePaletteFocus} onContact={() => openContact(paletteOpener.current)} />
+    <ContactDrawer open={contactOpen} onDismiss={dismissContact} />
+  </div></OpenContactContext.Provider>
 }
